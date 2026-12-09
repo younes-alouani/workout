@@ -35,7 +35,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-ap
 .info{padding:18px 4px 8px;flex:1}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .tag{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:2px 8px}
-.dots{display:flex;gap:6px}
+.dots{display:flex;gap:6px;flex-shrink:0}
 .dots i{width:7px;height:7px;border-radius:50%;background:var(--line)}
 .dots i.on{background:var(--ink)}
 h1{font-size:24px;line-height:1.2;margin:10px 0 4px;letter-spacing:-.01em}
@@ -43,10 +43,11 @@ h1{font-size:24px;line-height:1.2;margin:10px 0 4px;letter-spacing:-.01em}
 .dose small{font-size:15px;font-weight:500;color:var(--muted);margin-left:6px}
 .cue{color:var(--muted);margin:8px 0 0}
 
-nav{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px;
+nav{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px;
   position:sticky;bottom:calc(8px + env(safe-area-inset-bottom))}
-nav button{font:inherit;font-size:13px;font-weight:600;border:0;border-radius:11px;padding:12px 0;background:transparent;color:var(--muted);cursor:pointer}
+nav button{font:inherit;font-size:13px;font-weight:600;border:0;border-radius:11px;padding:12px 0;background:transparent;color:var(--muted);cursor:pointer;white-space:nowrap}
 nav button.on{background:var(--ink);color:var(--bg)}
+@media (max-width:380px){ nav button{font-size:12px;letter-spacing:-.01em} }
 .limb{fill:none;stroke:var(--fig);stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
 .limb.far{stroke:var(--fig-far)}
 .torso{stroke-width:10}
@@ -57,8 +58,10 @@ nav button.on{background:var(--ink);color:var(--bg)}
 .ring.far{stroke:var(--prop-far)}
 .strap{stroke:var(--muted);stroke-width:1.5}
 .strap.far{stroke:var(--fig-far)}
+.bar{fill:var(--prop)}
+.box{fill:var(--line)}
+.wall{stroke:var(--line);stroke-width:6}
 .floor{stroke:var(--line);stroke-width:3;stroke-linecap:round}
-.floor.moving{stroke:var(--fig-far);stroke-dasharray:16 12}
 </style>
 </head>
 <body>
@@ -97,6 +100,9 @@ function ik(root, tgt, a, b, pref){
   const ex = tgt[0]-j[0], ey = tgt[1]-j[1], e = Math.hypot(ex,ey) || 0.001;
   return [j, [j[0]+b*ex/e, j[1]+b*ey/e]];
 }
+/* A pose is { hip, t (trunk angle), hands, feet } plus two optional keys:
+   so = offset of the shoulder joint along the trunk (shoulder blades moving
+   while the arms stay straight), ep = elbow direction per frame. */
 function solve(ex, p){
   let hip = p.hip;
   if (ex.rigidLegs){ // straight body: keep the hip at leg length from the planted feet
@@ -107,19 +113,28 @@ function solve(ex, p){
     const k = ex.kneel, dx = hip[0]-k[0], dy = hip[1]-k[1], d = Math.hypot(dx,dy);
     hip = [k[0] + L.th*dx/d, k[1] + L.th*dy/d];
   }
-  const td = dir(p.t);
-  const sh = [hip[0]+L.torso*td[0], hip[1]+L.torso*td[1]];
+  let td = dir(p.t), sh = [hip[0]+L.torso*td[0], hip[1]+L.torso*td[1]];
+  if (ex.lockArms){ // straight arms on a fixed point: the trunk angle follows from the hands
+    sh = ik(hip, p.hands[0], L.torso, 57.9, [0,-1])[0];
+    td = [(sh[0]-hip[0])/L.torso, (sh[1]-hip[1])/L.torso];
+  }
   const head = [sh[0]+L.neck*td[0], sh[1]+L.neck*td[1]];
+  const so = p.so || [0,0];
+  const ar = [sh[0]+so[0], sh[1]+so[1]];
   const arms = [0,1].map(i => {
     const h = p.hands[i];
-    return ik(sh, ex.handsRel ? [sh[0]+h[0], sh[1]+h[1]] : h, L.ua, L.fa, ex.elbow[i]);
+    return ik(ar, ex.handsRel ? [ar[0]+h[0], ar[1]+h[1]] : h, L.ua, L.fa, p.ep ? p.ep[i] : ex.elbow[i]);
   });
   const legs = [0,1].map(i => {
-    if (ex.kneel) return [ex.kneel, [ex.kneel[0]-L.shin, ex.kneel[1]+1]];
+    if (ex.kneel && (!ex.kneelLegs || ex.kneelLegs[i])) return [ex.kneel, [ex.kneel[0]-L.shin, ex.kneel[1]+1]];
     const f = p.feet[i];
+    if (ex.polarFeet?.[i]){ // [angle, length] from the hip: a swinging leg stays straight between frames
+      const d = dir(f[0]);
+      return ik(hip, [hip[0]+f[1]*d[0], hip[1]+f[1]*d[1]], L.th, L.shin, ex.knee[i]);
+    }
     return ik(hip, ex.feetRel ? [hip[0]+f[0], hip[1]+f[1]] : f, L.th, L.shin, ex.knee[i]);
   });
-  return { hip, sh, head, arms, legs };
+  return { hip, sh, ar, head, arms, legs };
 }
 function lerp(a, b, u){
   if (typeof a === 'number') return a + (b-a)*u;
@@ -134,91 +149,178 @@ const rep = (a,b,holdA,down,holdB,up) => ({ frames:[a,a,b,b], durs:[holdA,down,h
 const STAND = [[154,200],[147,200]];
 const HANG  = [[2,56],[4,56]];
 const RACK  = [[10,-4],[13,-4]];
+const BAR   = [[150,24],[154,24]];
+const KNEES = [[70,198],[70,198]];
 
-function walk(seg){
-  const s = [1,0,-1,0];
-  return {
-    handsRel:true, feetRel:true, linear:true, walk:true, stride:46, props:{ db:[true,false] },
-    elbow:[[-1,0],[-1,0]], knee:[[1,0],[1,0]],
-    frames:[
-      P(150,122,180,[[3,57],[10,55]],[[24,76],[-22,76]]),
-      P(150,120,180,[[3,57],[0,55]],[[1,78],[6,66]]),
-      P(150,122,180,[[3,57],[-10,55]],[[-22,76],[24,76]]),
-      P(150,120,180,[[3,57],[0,55]],[[6,66],[1,78]])
-    ],
-    durs:[seg,seg,seg,seg]
-  };
+function cars(){ // one straight arm draws a slow full circle, the other hangs
+  const frames = [], durs = [];
+  for (let a = 0; a < 360; a += 10){
+    const h = dir(a);
+    frames.push({ ...P(150,120,180,[[57.9*h[0],57.9*h[1]],[2,56]],STAND), ep:[dir(a+90),[-1,0]] });
+    durs.push(120);
+  }
+  return { handsRel:true, linear:true, elbow:[[-1,0],[-1,0]], knee:[[1,0],[1,0]], frames, durs };
 }
 
 const EX = {
-  frontSquat: { name:'Squat avant avec deux haltères',
-    cue:'Haltères posés sur les épaules, coudes hauts, buste droit, descendez à la verticale entre les talons.',
-    handsRel:true, elbow:[[1,0.2],[1,0.2]], knee:[[1,0],[1,0]], props:{ db:[true,true] },
-    ...rep(P(150,120,180,RACK,STAND), P(131,164,158,RACK,STAND), 350,1400,250,1300) },
+  /* Warm-up */
+  wristRocks: { name:'Balancements des poignets',
+    cue:'À quatre pattes, mains sous les épaules, bras tendus. Commencez par 10 cercles de poignets, puis balancez le buste d\'avant en arrière : 10 fois doigts vers l\'avant, 10 fois doigts tournés vers les genoux.',
+    kneel:[110,197], elbow:[[-1,0],[-1,0]], knee:[[0,1],[0,1]],
+    ...rep(P(99,158.5,112,[[160,197],[163,197]],KNEES), P(126,160,110,[[160,197],[163,197]],KNEES), 300,900,300,900) },
+  ankleRocks: { name:'Balancements de cheville',
+    cue:'Un genou au sol, pied avant à plat. Avancez le genou avant au-delà des orteils en gardant le talon au sol, tenez une seconde, puis revenez.',
+    kneel:[100,197], kneelLegs:[false,true], handsRel:true, elbow:[[-1,0],[-1,0]], knee:[[1,-0.3],[0,1]],
+    ...rep(P(100,157,180,[[6,46],[8,46]],[[146,200],[60,198]]), P(117,161,174,[[6,46],[8,46]],[[146,200],[60,198]]), 300,1000,500,900) },
+  shoulderCars: { name:'Rotations contrôlées des épaules',
+    cue:'Debout, abdos et fessiers serrés. Faites avec le bras tendu le plus grand cercle possible, lentement, sans cambrer ni tourner le buste. Trois cercles vers l\'avant, trois vers l\'arrière, puis changez de bras.',
+    ...cars() },
+  squatStand: { name:'Squat to stand',
+    cue:'Jambes tendues, attrapez vos orteils. Descendez en squat profond en gardant la prise, poitrine haute et coudes à l\'intérieur des genoux, puis tendez de nouveau les jambes. Finissez debout à la dernière répétition.',
+    elbow:[[1,0],[1,0]], knee:[[1,0],[1,0]],
+    ...rep(P(138,123,60,[[158,196],[161,196]],STAND), P(124,180,145,[[158,196],[161,196]],STAND), 500,1400,600,1400) },
+  slReach: { name:'Bascule sur une jambe sans charge',
+    cue:'Bras vers le sol, basculez sur une jambe, jambe libre tendue dans l\'alignement du dos, hanches de face. Prépare l\'équilibre du soulevé de terre sur une jambe et du pistol squat.',
+    handsRel:true, polarFeet:[false,true], elbow:[[-1,0],[-1,0]], knee:[[1,0],[1,0]],
+    ...rep(P(150,120,180,HANG,[[152,200],[-8,74]]), P(140,124,97,[[2,57],[4,57]],[[152,200],[-83.5,79.5]]), 350,1300,300,1200) },
+  scapPush: { name:'Pompes scapulaires',
+    cue:'En planche, bras tendus. Laissez la poitrine descendre entre les omoplates, puis poussez le sol pour écarter les omoplates et arrondir légèrement le haut du dos. Les coudes restent tendus.',
+    rigidLegs:true, elbow:[[-1,0],[-1,0]], knee:[[0,-1],[0,-1]],
+    ...rep({ ...P(156.4,162.3,116.6,[[203,197],[206,197]],[[85,198],[85,198]]), so:[0,0] },
+           { ...P(156.4,162.3,110,[[203,197],[206,197]],[[85,198],[85,198]]), so:[-2.4,-5.5] }, 300,700,300,700) },
+  facePull: { name:'Face pull aux anneaux',
+    cue:'Anneaux à hauteur de poitrine, corps penché en arrière, talons au sol. Tirez les anneaux vers le front, coudes hauts et écartés, et finissez pouces vers l\'arrière.',
+    rigidLegs:true, elbow:[[0,-1],[0,-1]], knee:[[0,-1],[0,-1]], rings:[232,236],
+    ...rep(P(175.1,128.9,210,[[196,58],[199,58]],[[215,198],[215,198]]),
+           P(187.7,123,200,[[196,58],[199,58]],[[215,198],[215,198]]), 350,1100,400,1400) },
+  scapPull: { name:'Tractions scapulaires',
+    cue:'Suspendu à la barre, bras tendus. Abaissez les épaules loin des oreilles pour monter de quelques centimètres, tenez une seconde, puis relâchez lentement. Les coudes restent tendus.',
+    feetRel:true, noFloor:true, bar:[152,24], elbow:[[0.5,1],[0.5,1]], knee:[[1,0],[1,0]],
+    ...rep({ ...P(150,135,180,BAR,[[8,79],[8,79]]), so:[0,-2] },
+           { ...P(150,128,180,BAR,[[8,79],[8,79]]), so:[0,5] }, 400,700,600,900) },
+  supportTuck: { name:'Appui aux anneaux, genoux groupés',
+    cue:'Bras tendus, épaules basses, anneaux serrés contre les hanches. Quand l\'appui est stable, montez les genoux vers la poitrine et tenez. Prépare les dips aux anneaux.',
+    feetRel:true, rings:[150,154], elbow:[[-1,0],[-1,0]], knee:[[1,0],[1,0]],
+    ...rep(P(150,109,180,[[152,115],[156,115]],[[3,78],[3,78]]),
+           P(152,109,184,[[152,115],[156,115]],[[34,22],[34,22]]), 1200,900,1500,900) },
+  wallHs: { name:'Équilibre sur les mains face au mur',
+    cue:'Montez en marchant avec les pieds le long du mur, mains à une largeur de main du mur. Bras tendus, poussez le sol pour monter les épaules, corps gainé, ventre et pointes de pieds vers le mur.',
+    feetRel:true, wall:202, elbow:[[1,0],[1,0]], knee:[[1,0],[1,0]],
+    ...rep({ ...P(188.4,88.3,-6,[[183,198],[186,198]],[[8,-79],[8,-79]]), so:[0,0] },
+           { ...P(188.4,84.3,-6,[[183,198],[186,198]],[[8,-79],[8,-79]]), so:[0,4] }, 1500,800,1500,800) },
+
+  /* Squat */
+  bss: { name:'Squat bulgare avec haltères',
+    cue:'Pied arrière posé sur une chaise, pied avant assez loin pour garder le tibia presque vertical. Descendez jusqu\'à frôler le sol avec le genou arrière, buste légèrement penché, puis poussez dans le talon avant. Commencez par une série d\'approche légère.',
+    handsRel:true, elbow:[[-1,0],[-1,0]], knee:[[1,0],[0,1]], props:{ db:[true,true] }, box:[70,161,34,40],
+    ...rep(P(140,128,176,HANG,[[172,200],[92,159]]), P(134,160,166,HANG,[[172,200],[92,159]]), 350,1400,250,1300) },
+  pistol: { name:'Pistol squat assisté aux anneaux',
+    cue:'Debout sur une jambe, anneaux devant vous, jambe libre tendue vers l\'avant. Descendez lentement le plus bas possible, talon au sol, et tirez sur les anneaux juste assez pour remonter. Commencez par une série d\'approche.',
+    rings:[204,208], polarFeet:[false,true], elbow:[[0,1],[0,1]], knee:[[1,0],[0,-1]],
+    ...rep(P(150,120,178,[[192,106],[195,106]],[[150,200],[27,78.7]]),
+           P(136,176,148,[[192,106],[195,106]],[[150,200],[103,78.1]]), 350,1600,300,1400) },
   split: { name:'Fente statique avec haltères',
     cue:'Grand écart entre les pieds, le genou arrière descend à la verticale, le talon avant reste au sol.',
     handsRel:true, elbow:[[-1,0],[-1,0]], knee:[[1,0],[0.3,1]], props:{ db:[true,true] },
     ...rep(P(143,130,180,HANG,[[180,200],[103,198]]), P(142,150,180,HANG,[[180,200],[103,198]]), 350,1400,250,1300) },
-  rdl: { name:'Soulevé de terre roumain avec haltères',
-    cue:'Genoux légèrement fléchis, poussez les hanches vers l\'arrière, les haltères glissent le long des jambes.',
+
+  /* Hinge */
+  ringCurl: { name:'Leg curl aux anneaux',
+    cue:'Allongé sur le dos, talons dans les anneaux à 30 cm du sol, corps aligné des épaules aux talons. Ramenez les talons vers les fesses en gardant les hanches hautes, puis tendez les jambes lentement.',
+    rings:[180,184], ringFeet:true, elbow:[[0,-1],[0,-1]], knee:[[0,-1],[0,-1]],
+    ...rep(P(121.8,184.6,-85.2,[[128,197],[131,197]],[[200,178],[200,178]]),
+           P(118,159.8,-62.3,[[128,197],[131,197]],[[160,185],[160,185]]), 400,1200,300,1600) },
+  slRdl: { name:'Soulevé de terre roumain sur une jambe',
+    cue:'Un haltère dans chaque main, genou d\'appui légèrement fléchi. Basculez le buste en tendant la jambe libre vers l\'arrière, hanches de face et dos plat, puis remontez en serrant le fessier. Commencez par la version en appui décalé.',
+    handsRel:true, polarFeet:[false,true], elbow:[[-1,0],[-1,0]], knee:[[1,0],[1,0]], props:{ db:[true,true] },
+    ...rep(P(150,120,180,HANG,[[152,200],[-8,74]]), P(140,124,97,[[-12,54],[-10,54]],[[152,200],[-83.5,79.5]]), 350,1500,250,1300) },
+  bStance: { name:'Soulevé de terre roumain en appui décalé',
+    cue:'Pointe du pied arrière posée au niveau du talon avant, pour l\'équilibre seulement : le poids reste sur la jambe avant. Poussez les hanches vers l\'arrière, haltères le long de la jambe. Étape d\'apprentissage du soulevé sur une jambe.',
     handsRel:true, elbow:[[-1,0],[-1,0]], knee:[[1,0],[1,0]], props:{ db:[true,true] },
-    ...rep(P(150,120,180,HANG,[[152,200],[147,200]]), P(126,126,98,[[-12,52],[-10,52]],[[152,200],[147,200]]), 350,1500,250,1300) },
+    ...rep(P(146,122,180,HANG,[[152,200],[128,199]]), P(124,126,98,[[-12,52],[-10,52]],[[152,200],[128,199]]), 350,1500,250,1300) },
+
+  /* Push */
   ringPush: { name:'Pompes aux anneaux',
     cue:'Corps aligné de la tête aux pieds, anneaux près des côtes en bas du mouvement.',
     rigidLegs:true, elbow:[[-1,-1],[-1,-1]], knee:[[0,-1],[0,-1]], rings:[200,204],
     ...rep(P(158,150.6,126,[[200,178],[204,178]],[[93,198],[93,198]]),
            P(169.2,174.9,106.7,[[200,178],[204,178]],[[93,198],[93,198]]), 400,1300,250,1200) },
+  ringDips: { name:'Dips aux anneaux',
+    cue:'Partez en appui bras tendus, anneaux contre les hanches. Descendez jusqu\'à ce que les épaules passent juste sous les coudes, buste légèrement penché, puis repoussez. Jusqu\'à 5 répétitions propres, travaillez seulement la descente, lentement.',
+    feetRel:true, rings:[160,164], elbow:[[-1,0],[-1,0]], knee:[[1,0],[1,0]],
+    ...rep(P(158,94,180,[[160,100],[164,100]],[[-32,62],[-32,62]]),
+           P(147,122,160,[[160,100],[164,100]],[[-34,60],[-34,60]]), 400,1300,250,1200) },
+  pike: { name:'Pompes en pike, pieds sur une chaise',
+    cue:'Pieds sur une chaise, hanches hautes au-dessus des épaules. Descendez la tête vers le sol, juste devant les mains, coudes vers l\'arrière, puis poussez jusqu\'à tendre les bras.',
+    box:[96,161,32,40], rigidLegs:true, elbow:[[-1,0],[-1,0]], knee:[[0,-1],[0,-1]],
+    ...rep(P(156,91,18,[[163,198],[166,198]],[[114,159],[114,159]]),
+           P(175,108,-2,[[163,198],[166,198]],[[114,159],[114,159]]), 400,1300,250,1200) },
   ohp: { name:'Développé militaire debout avec haltères',
-    cue:'Abdos et fessiers contractés, poussez à la verticale, finissez les biceps près des oreilles.',
+    cue:'Abdos et fessiers contractés, poussez à la verticale, finissez les biceps près des oreilles. À 12 répétitions avec 15 kg, ralentissez la descente à 3 secondes, puis ajoutez une pause en bas.',
     handsRel:true, elbow:[[0.3,1],[0.3,1]], knee:[[1,0],[1,0]], props:{ db:[true,true] },
     ...rep(P(150,120,180,RACK,STAND), P(150,120,180,[[3,-56],[6,-56]],STAND), 350,1100,300,1400) },
+
+  /* Pull */
   ringRow: { name:'Rowing aux anneaux',
     cue:'Talons au sol, serrez les omoplates et tirez les anneaux vers la poitrine.',
     rigidLegs:true, elbow:[[-0.7,0.7],[-0.7,0.7]], knee:[[0,-1],[0,-1]], rings:[163,167],
     ...rep(P(162.2,155.6,238,[[163,93],[167,93]],[[230,198],[230,198]]),
            P(178.6,136.7,220,[[163,93],[167,93]],[[230,198],[230,198]]), 350,1100,300,1400) },
-  abWheel: { name:'Rollout à la roulette abdominale',
-    cue:'À genoux, bassin rentré, roulez devant vous sans creuser le bas du dos, puis revenez en contractant les abdos.',
-    kneel:[110,197], elbow:[[0,-1],[0,-1]], knee:[[0,1],[0,1]], props:{ wheel:true },
-    ...rep(P(123.7,159.4,120,[[168.7,192],[168.7,192]],[[70,198],[70,198]]),
-           P(147.6,183.3,100,[[253,192],[253,192]],[[70,198],[70,198]]), 400,1700,350,1500) },
   pullup: { name:'Tractions aux anneaux',
     cue:'Partez suspendu bras tendus, corps gainé et jambes serrées. Tirez les coudes vers les côtes jusqu\'à ce que la poitrine arrive aux anneaux, puis redescendez sans vous balancer.',
     feetRel:true, noFloor:true, elbow:[[0.5,1],[0.5,1]], knee:[[1,0],[1,0]], rings:[150,154],
     ...rep(P(150,133,180,[[150,24],[154,24]],[[10,78.5],[10,78.5]]),
            P(152.5,79.2,195,[[150,24],[154,24]],[[14,78],[14,78]]), 500,1100,400,1600) },
-  dbRow: { name:'Rowing unilatéral avec haltère',
-    cue:'Main libre sur le genou avant, dos plat, tirez l\'haltère vers la hanche puis redescendez lentement.',
-    handsRel:true, elbow:[[-0.3,-1],[-1,0]], knee:[[1,0],[1,0]], props:{ db:[true,false] },
-    ...rep(P(138,130,105,[[0,56],[-20,48]],[[120,198],[175,200]]),
-           P(138,130,105,[[-22,16],[-20,48]],[[120,198],[175,200]]), 350,1000,350,1400) },
+
+  /* Core */
   rollout: { name:'Rollout aux anneaux',
     cue:'Côtes basses, fessiers serrés, allez seulement aussi loin que le bas du dos reste neutre.',
-    kneel:[110,197], elbow:[[0,-1],[0,-1]], knee:[[0,1],[0,1]], rings:[189,193],
-    ...rep(P(118,158,122,[[189,182],[193,182]],[[70,198],[70,198]]),
-           P(147.6,183.3,100,[[255.6,169.3],[259.6,169.3]],[[70,198],[70,198]]), 400,1700,350,1500) },
-  carry: { name:'Marche avec haltère d\'un côté',
-    cue:'Haltère dans une main, restez droit sans pencher vers la charge. Changez de côté.',
-    ...walk(430) }
+    kneel:[110,197], lockArms:true, elbow:[[0,-1],[0,-1]], knee:[[0,1],[0,1]], rings:[189,193],
+    ...rep(P(118,158,122,[[189,182],[193,182]],KNEES),
+           P(147.6,183.3,100,[[255.6,169.3],[259.6,169.3]],KNEES), 400,1700,350,1500) },
+  hlr: { name:'Relevés de jambes suspendu à la barre',
+    cue:'Suspendu bras tendus, épaules engagées. Montez les jambes tendues au moins à l\'horizontale en enroulant le bassin, sans balancer, puis redescendez en 3 secondes. Version plus facile : genoux pliés.',
+    polarFeet:[true,true], noFloor:true, bar:[152,24], elbow:[[0.5,1],[0.5,1]], knee:[[1,-1],[1,-1]],
+    ...rep(P(150,135,180,BAR,[[3,79.5],[3,79.5]]), P(140,131,170,BAR,[[94,79.5],[94,79.5]]), 400,1200,400,2200) },
+  abWheel: { name:'Rollout à la roulette abdominale',
+    cue:'À genoux, bassin rentré, roulez devant vous sans creuser le bas du dos, puis revenez en contractant les abdos.',
+    kneel:[110,197], lockArms:true, elbow:[[0,-1],[0,-1]], knee:[[0,1],[0,1]], props:{ wheel:true },
+    ...rep(P(123.7,159.4,120,[[168.7,192],[168.7,192]],KNEES),
+           P(147.6,183.3,100,[[253,192],[253,192]],KNEES), 400,1700,350,1500) }
 };
 
-/* Session order: lower and upper body alternate so each muscle group rests
-   while the next one works; the heaviest leg lift and the hardest pulling
-   move come while fresh; rows come before the hinge so the lower back is not
-   already tired from RDLs; core and grip-heavy carries come last because the
-   trunk stabilises every lift before them. */
+/* Session order: the warm-up goes from joints to activation, and ends with
+   the skill drill that prepares that session's push. Then two pairs: squat
+   with pull, hinge with push, alternating sets inside each pair so one muscle
+   group rests while the other works. Core comes last because the trunk
+   stabilises every lift before it. Each push slot alternates two exercises
+   from one session to the next. */
 const PATTERNS = [
-  { label:'Squat', opts:[ { ex:'frontSquat', w:'Séance A', sets:'3 × 8-12' },
-                          { ex:'split',      w:'Séance B', sets:'3 × 8-12', unit:'par jambe' } ] },
-  { label:'Pull', opts:[ { ex:'ringRow',   w:'Séance A', sets:'3 × 8-15' },
-                          { ex:'pullup',     w:'Séance B', sets:'3 × 5-10' },
-                          { ex:'dbRow',      w:'Option sans barre', sets:'3 × 8-12', unit:'par bras' } ] },
-  { label:'Hinge', opts:[ { ex:'rdl',    w:'Séances A et B', sets:'3 × 8-12' } ] },
-  { label:'Push', opts:[ { ex:'ringPush', w:'Séance A', sets:'3 × 8-15' },
-                          { ex:'ohp',        w:'Séance B', sets:'3 × 8-12' } ] },
-  { label:'Core', opts:[ { ex:'rollout',  w:'Séance A', sets:'3 × 8-15' },
-                          { ex:'carry',      w:'Séance B', sets:'3 × 30-60 s', unit:'par côté' },
-                          { ex:'abWheel',    w:'Option roulette', sets:'3 × 8-15' } ] }
+  { label:'Warm-up', opts:[ { ex:'wristRocks',  w:'Articulations', sets:'2 × 10', unit:'balancements' },
+                            { ex:'ankleRocks',   w:'Articulations', sets:'10', unit:'par côté' },
+                            { ex:'shoulderCars', w:'Articulations', sets:'3 + 3', unit:'cercles par bras' },
+                            { ex:'squatStand',   w:'Activation', sets:'8' },
+                            { ex:'slReach',      w:'Activation', sets:'6', unit:'par jambe' },
+                            { ex:'scapPush',     w:'Activation', sets:'10' },
+                            { ex:'facePull',     w:'Activation', sets:'12-15' },
+                            { ex:'scapPull',     w:'Activation', sets:'8' },
+                            { ex:'supportTuck',  w:'Séance A', sets:'2 × 15-20 s' },
+                            { ex:'wallHs',       w:'Séance B', sets:'2 × 20-30 s' } ] },
+  { label:'Squat', opts:[ { ex:'bss',      w:'Séance A', sets:'3 × 6-12', unit:'par jambe' },
+                          { ex:'pistol',   w:'Séance B', sets:'3 × 5-10', unit:'par jambe' },
+                          { ex:'split',    w:'Version plus facile', sets:'3 × 8-12', unit:'par jambe' } ] },
+  { label:'Pull',  opts:[ { ex:'ringRow',  w:'Séance A', sets:'3 × 8-15' },
+                          { ex:'pullup',   w:'Séance B', sets:'3 × 5-10' } ] },
+  { label:'Hinge', opts:[ { ex:'ringCurl', w:'Séance A', sets:'3 × 6-12' },
+                          { ex:'slRdl',    w:'Séance B', sets:'3 × 8-12', unit:'par jambe' },
+                          { ex:'bStance',  w:'Apprentissage', sets:'3 × 8-12', unit:'par jambe' } ] },
+  { label:'Push',  opts:[ { ex:'ringPush', w:'Séance A, une fois sur deux', sets:'3 × 8-15' },
+                          { ex:'ringDips', w:'Séance A, une fois sur deux', sets:'3 × 5-10' },
+                          { ex:'pike',     w:'Séance B, une fois sur deux', sets:'3 × 5-10' },
+                          { ex:'ohp',      w:'Séance B, une fois sur deux', sets:'3 × 8-12' } ] },
+  { label:'Core',  opts:[ { ex:'rollout',  w:'Séance A', sets:'3 × 6-12' },
+                          { ex:'hlr',      w:'Séance B', sets:'3 × 6-12' },
+                          { ex:'abWheel',  w:'Option roulette', sets:'3 × 6-12' } ] }
 ];
 
 /* ---------- Rendering ---------- */
@@ -237,7 +339,10 @@ function dumbbell(parent, far){
 }
 function buildFigure(svg, ex){
   const f = { legs:[], arms:[], db:[], straps:[], rings:[] };
-  f.floor = el('line', { x1:12, y1:201, x2:288, y2:201, class:'floor' + (ex.walk ? ' moving' : ''), visibility: ex.noFloor ? 'hidden' : 'visible' }, svg);
+  f.floor = el('line', { x1:12, y1:201, x2:288, y2:201, class:'floor', visibility: ex.noFloor ? 'hidden' : 'visible' }, svg);
+  if (ex.box) el('rect', { x:ex.box[0], y:ex.box[1], width:ex.box[2], height:ex.box[3], rx:3, class:'box' }, svg);
+  if (ex.wall) el('line', { x1:ex.wall, y1:0, x2:ex.wall, y2:201, class:'wall' }, svg);
+  if (ex.bar) el('circle', { cx:ex.bar[0], cy:ex.bar[1], r:4.5, class:'bar' }, svg);
   if (ex.rings) [1,0].forEach(i => f.straps[i] = el('line', { class:'strap' + (i ? ' far' : '') }, svg));
   f.legs[1] = el('polyline', { class:'limb far' }, svg);
   f.arms[1] = el('polyline', { class:'limb far' }, svg);
@@ -262,12 +367,13 @@ const pts = a => a.map(p => n(p[0]) + ',' + n(p[1])).join(' ');
 function draw(f, ex, s){
   for (const i of [0,1]){
     f.legs[i].setAttribute('points', pts([s.hip, ...s.legs[i]]));
-    f.arms[i].setAttribute('points', pts([s.sh, ...s.arms[i]]));
+    f.arms[i].setAttribute('points', pts([s.ar, ...s.arms[i]]));
     const h = s.arms[i][1];
     if (f.db[i]) f.db[i].setAttribute('transform', `translate(${n(h[0])},${n(h[1]+2)})`);
-    if (ex.rings){
-      Object.entries({ x1:ex.rings[i], y1:0, x2:n(h[0]), y2:n(h[1]-6) }).forEach(([k,v]) => f.straps[i].setAttribute(k, v));
-      f.rings[i].setAttribute('cx', n(h[0])); f.rings[i].setAttribute('cy', n(h[1]));
+    if (ex.rings){ // rings hang from straps, held in the hands or around the heels
+      const r = ex.ringFeet ? s.legs[i][1] : h;
+      Object.entries({ x1:ex.rings[i], y1:0, x2:n(r[0]), y2:n(r[1]-6) }).forEach(([k,v]) => f.straps[i].setAttribute(k, v));
+      f.rings[i].setAttribute('cx', n(r[0])); f.rings[i].setAttribute('cy', n(r[1]));
     }
   }
   Object.entries({ x1:n(s.hip[0]), y1:n(s.hip[1]), x2:n(s.sh[0]), y2:n(s.sh[1]) }).forEach(([k,v]) => f.torso.setAttribute(k, v));
@@ -320,7 +426,7 @@ $('next').onclick = () => step(1);
 addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') step(-1);
   if (e.key === 'ArrowRight') step(1);
-  if (/^[1-5]$/.test(e.key)){ pat = +e.key - 1; alt = 0; show(); }
+  if (/^[1-6]$/.test(e.key)){ pat = +e.key - 1; alt = 0; show(); }
 });
 let x0 = null;
 stage.addEventListener('touchstart', e => x0 = e.touches[0].clientX, { passive:true });
@@ -332,7 +438,6 @@ stage.addEventListener('touchend', e => {
 
 function render(){
   draw(cur.fig, cur.ex, solve(cur.ex, poseAt(cur.ex, cur.clock)));
-  if (cur.ex.walk) cur.fig.floor.setAttribute('stroke-dashoffset', n(cur.clock * cur.ex.stride / (2*cur.ex.durs[0])));
 }
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let last = performance.now();
