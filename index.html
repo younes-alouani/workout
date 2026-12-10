@@ -714,6 +714,21 @@ function tick(now){
 }
 show();
 requestAnimationFrame(tick);
+
+/* Keep the screen on while the page is visible (Screen Wake Lock). The
+   browser drops the lock when the tab is hidden, so it is asked again on
+   return; a first tap also retries for browsers that want a user gesture. */
+let wake = null;
+async function keepAwake(){
+  if (!('wakeLock' in navigator) || wake || document.visibilityState !== 'visible') return;
+  try {
+    wake = await navigator.wakeLock.request('screen');
+    wake.addEventListener('release', () => { wake = null; });
+  } catch { wake = null; }
+}
+keepAwake();
+document.addEventListener('visibilitychange', keepAwake);
+addEventListener('pointerdown', keepAwake, { passive:true });
 </script>
 </body>
 </html>
