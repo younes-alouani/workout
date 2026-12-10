@@ -66,12 +66,15 @@ nav button.on{background:var(--ink);color:var(--bg)}
 .floor{stroke:var(--line);stroke-width:3;stroke-linecap:round}
 
 /* Muscle map */
-.muscles{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 12px 10px}
-.mhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.mhead h2{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0}
-.seg{display:flex;gap:2px;background:var(--bg);border-radius:9px;padding:2px}
-.seg button{font:inherit;font-size:12px;font-weight:600;border:0;border-radius:7px;padding:5px 9px;background:transparent;color:var(--muted);cursor:pointer;white-space:nowrap}
-.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.muscles{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:0 12px}
+.muscles summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;
+  padding:12px 0;font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.muscles summary::-webkit-details-marker{display:none}
+.muscles summary::after{content:'';width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;
+  transform:translateY(-2px) rotate(45deg);transition:transform .2s}
+.muscles[open] summary::after{transform:translateY(2px) rotate(-135deg)}
+.muscles[open]{padding-bottom:10px}
+.muscles{scroll-margin-bottom:90px}
 .bodymap{display:block;width:100%;max-height:270px;margin:8px auto 2px}
 .body{fill:var(--body);stroke:var(--body);stroke-width:.6}
 .m{fill:var(--m0);stroke:var(--card);stroke-width:.7;transition:fill .25s}
@@ -83,7 +86,6 @@ nav button.on{background:var(--ink);color:var(--bg)}
 .lv b{font-weight:600}
 .lv span{color:var(--muted)}
 .sw{width:11px;height:11px;border-radius:3px;display:inline-block;align-self:start;margin-top:4px}
-.mnote{font-size:12px;color:var(--muted);margin:6px 0 0}
 </style>
 </head>
 <body>
@@ -99,18 +101,11 @@ nav button.on{background:var(--ink);color:var(--bg)}
     <div class="dose" id="dose"></div>
     <p class="cue" id="cue"></p>
 
-    <section class="muscles" aria-label="Muscles travaillés">
-      <div class="mhead">
-        <h2>Muscles</h2>
-        <div class="seg" id="seg">
-          <button data-m="ex" class="on">Exercice</button>
-          <button data-m="A">Séance A</button>
-          <button data-m="B">Séance B</button>
-        </div>
-      </div>
+    <details class="muscles" id="muscles">
+      <summary>Muscles travaillés</summary>
       <svg class="bodymap" id="bodymap" viewBox="0 0 220 230" role="img" aria-label="Carte des muscles, de face et de dos"></svg>
       <div id="mlist"></div>
-    </section>
+    </details>
   </div>
 
   <nav id="nav"></nav>
@@ -360,13 +355,15 @@ const PATTERNS = [
 
 /* ---------- Muscle map (front and back, plain SVG) ----------
    Each shape is drawn for the left half of a 100-wide figure, then mirrored
-   around x = 50. Levels: 3 prime mover, 2 synergist, 1 stabiliser. */
+   around x = 50. Levels describe the role in one exercise, not training
+   volume: 3 prime mover, 2 synergist, 1 stabiliser. */
 const MUSCLES = {
-  trapezes:'Trapèzes', deltAnt:'Deltoïdes antérieurs', deltPost:'Deltoïdes postérieurs',
+  trapezes:'Trapèzes et rhomboïdes', deltAnt:'Deltoïdes antérieurs', deltLat:'Deltoïdes latéraux', deltPost:'Deltoïdes postérieurs',
   pecs:'Pectoraux', dentele:'Dentelé antérieur', dorsaux:'Grand dorsal',
-  biceps:'Biceps', triceps:'Triceps', avantBras:'Avant-bras',
+  biceps:'Biceps', triceps:'Triceps', avantBras:'Avant-bras et prise',
   abdos:'Abdominaux', obliques:'Obliques', lombaires:'Lombaires', flechisseurs:'Fléchisseurs de hanche',
-  fessiers:'Fessiers', quadriceps:'Quadriceps', ischios:'Ischio-jambiers', mollets:'Mollets', tibial:'Tibial antérieur'
+  fessiers:'Grand fessier', moyenFessier:'Moyen fessier', quadriceps:'Quadriceps', adducteurs:'Adducteurs',
+  ischios:'Ischio-jambiers', mollets:'Mollets', tibial:'Tibial antérieur'
 };
 const SILHOUETTE = 'M50,21 L45,21 L45,29 C40,31 32,32 26,34 C20,36 17,42 17,50 C16,62 15,72 14,82 C12,95 11,108 11,118 ' +
   'C10,124 11,130 13,132 C16,132 18,128 18,122 C19,112 21,98 24,84 C26,74 28,64 30,57 C31,70 32,85 33,100 ' +
@@ -377,7 +374,8 @@ const ARM_LOWER = 'M15,86 C13,96 12,106 12,114 L18,115 C19,106 21,96 23,87 Z';
 const MPATH = {
   front: [
     ['trapezes',    'M45,27 C42,30 36,32 30,34 L39,36 C42,33 44,31 46,30 Z'],
-    ['deltAnt',     'M27,35 C21,37 17,43 17,50 L20,55 C22,48 26,42 33,38 Z'],
+    ['deltLat',     'M26,35 C20,37 17,43 17,50 L19,54 C19,47 21,41 25,37 Z'],
+    ['deltAnt',     'M27,35 L25,37 C22,41 20,47 20,55 C22,48 26,42 33,38 Z'],
     ['pecs',        'M49,37 L36,37 C31,40 29,47 31,55 C37,59 44,59 49,58 Z'],
     ['dentele',     'M31,57 C34,59 38,60 42,61 L42,64 C39,65 36,65 33,63 Z'],
     ['biceps',      ARM_UPPER],
@@ -385,17 +383,21 @@ const MPATH = {
     ['abdos',       'M49,61 L44,61 C43,75 43,88 45,101 L49,103 Z'],
     ['obliques',    'M33,66 C36,67 39,67 42,66 C41,78 41,89 43,100 L35,98 C34,87 33,76 33,66 Z'],
     ['flechisseurs','M35,101 L44,103 L48,112 L42,116 L33,113 C33,108 34,104 35,101 Z'],
-    ['quadriceps',  'M33,116 C32,130 33,150 36,166 L45,166 C47,150 48,132 48,118 L42,118 Z'],
+    ['quadriceps',  'M33,116 C32,130 33,150 36,166 L45,166 C45,150 45,134 44,119 L42,117 Z'],
+    ['adducteurs',  'M44,119 L48,117 C49,128 48,140 46,152 C45,140 45,128 44,119 Z'],
     ['tibial',      'M37,176 C36,186 37,196 39,202 L43,202 C43,192 44,182 44,176 Z']
   ],
   back: [
     ['trapezes',    'M50,22 L45,24 C43,29 35,31 28,34 L37,39 C42,45 46,55 50,66 Z'],
-    ['deltPost',    'M27,35 C21,37 17,43 17,50 L20,55 C22,47 27,41 34,39 Z'],
+    ['deltLat',     'M26,35 C20,37 17,43 17,50 L19,54 C19,47 21,41 25,37 Z'],
+    ['deltPost',    'M27,35 L25,37 C22,41 20,47 20,55 C22,47 27,41 34,39 Z'],
     ['dorsaux',     'M37,42 C34,48 31,55 31,62 C33,72 35,80 38,88 L46,77 C44,65 41,52 38,42 Z'],
     ['triceps',     ARM_UPPER],
     ['avantBras',   ARM_LOWER],
     ['lombaires',   'M49,69 L46,74 C45,84 45,92 46,100 L49,101 Z'],
-    ['fessiers',    'M49,102 L40,101 C34,104 32,113 34,122 C39,127 45,127 49,125 Z'],
+    ['moyenFessier','M35,99 C33,102 32,106 32,111 C34,106 37,103 41,101 Z'],
+    ['fessiers',    'M49,102 L41,101 C35,104 32,113 34,122 C39,127 45,127 49,125 Z'],
+    ['adducteurs',  'M47,129 L49,128 C49,138 48,148 47,156 C47,146 47,137 47,129 Z'],
     ['ischios',     'M34,129 C34,142 35,155 37,166 L46,166 C47,152 48,140 48,129 C44,131 38,131 34,129 Z'],
     ['mollets',     'M36,174 C34,183 35,193 38,199 L45,199 C47,191 47,182 46,174 C43,172 39,172 36,174 Z']
   ]
@@ -403,29 +405,29 @@ const MPATH = {
 const WORK = {
   wristRocks:  { avantBras:3, deltAnt:1, triceps:1 },
   ankleRocks:  { mollets:3, tibial:2, quadriceps:1 },
-  shoulderCars:{ deltAnt:3, deltPost:3, trapezes:2, pecs:1, dorsaux:1, abdos:1 },
-  squatStand:  { ischios:3, fessiers:2, quadriceps:2, lombaires:1, mollets:1 },
-  slReach:     { fessiers:3, ischios:3, lombaires:2, mollets:1, abdos:1 },
-  scapPush:    { dentele:3, abdos:2, pecs:1, deltAnt:1, triceps:1 },
-  facePull:    { deltPost:3, trapezes:3, biceps:1, avantBras:1, abdos:1, fessiers:1 },
+  shoulderCars:{ deltAnt:3, deltLat:3, deltPost:3, trapezes:2, pecs:1, dorsaux:1, abdos:1 },
+  squatStand:  { ischios:3, fessiers:2, adducteurs:2, quadriceps:2, lombaires:1, mollets:1 },
+  slReach:     { fessiers:3, ischios:3, moyenFessier:2, lombaires:1, mollets:1, abdos:1 },
+  scapPush:    { dentele:3, abdos:1, pecs:1, deltAnt:1, triceps:1 },
+  facePull:    { deltPost:3, trapezes:3, biceps:1, avantBras:1, abdos:1 },
   scapPull:    { dorsaux:3, trapezes:3, avantBras:2, abdos:1 },
   supportTuck: { abdos:3, flechisseurs:3, triceps:2, deltAnt:2, dorsaux:2, pecs:1, avantBras:1 },
-  wallHs:      { deltAnt:3, trapezes:3, triceps:2, dentele:2, abdos:2, pecs:1, avantBras:1 },
-  bss:         { quadriceps:3, fessiers:3, ischios:1, flechisseurs:1, mollets:1, lombaires:1, avantBras:1 },
-  pistol:      { quadriceps:3, fessiers:3, flechisseurs:2, abdos:2, mollets:1, dorsaux:1, biceps:1 },
-  split:       { quadriceps:3, fessiers:2, ischios:1, mollets:1, avantBras:1 },
+  wallHs:      { deltAnt:3, trapezes:3, deltLat:2, triceps:2, dentele:2, abdos:1, avantBras:1 },
+  bss:         { quadriceps:3, fessiers:3, adducteurs:2, ischios:2, moyenFessier:1, mollets:1, abdos:1, avantBras:1 },
+  pistol:      { quadriceps:3, fessiers:3, adducteurs:2, moyenFessier:2, flechisseurs:2, mollets:1, tibial:1, abdos:1, dorsaux:1 },
+  split:       { quadriceps:3, fessiers:2, adducteurs:2, ischios:1, moyenFessier:1, mollets:1, avantBras:1 },
   ringCurl:    { ischios:3, fessiers:2, mollets:1, lombaires:1, abdos:1 },
-  slRdl:       { ischios:3, fessiers:3, lombaires:2, avantBras:2, trapezes:1, mollets:1, obliques:1 },
-  bStance:     { ischios:3, fessiers:3, lombaires:2, avantBras:2, trapezes:1 },
-  ringPush:    { pecs:3, triceps:2, deltAnt:2, dentele:2, abdos:2, biceps:1 },
-  ringDips:    { pecs:3, triceps:3, deltAnt:2, dentele:1, dorsaux:1, trapezes:1, abdos:1 },
-  pike:        { deltAnt:3, triceps:3, trapezes:2, pecs:1, dentele:1, abdos:1 },
-  ohp:         { deltAnt:3, triceps:2, trapezes:2, abdos:2, dentele:1, lombaires:1, fessiers:1 },
-  ringRow:     { dorsaux:3, trapezes:3, deltPost:2, biceps:2, avantBras:2, abdos:1, fessiers:1, ischios:1 },
-  pullup:      { dorsaux:3, biceps:3, avantBras:2, trapezes:2, deltPost:1, abdos:1 },
-  rollout:     { abdos:3, obliques:2, dorsaux:2, dentele:2, triceps:1, deltAnt:1, flechisseurs:1 },
-  hlr:         { abdos:3, flechisseurs:3, obliques:2, avantBras:2, dorsaux:1, quadriceps:1 },
-  abWheel:     { abdos:3, obliques:2, dorsaux:2, dentele:2, triceps:1, deltAnt:1, flechisseurs:1 }
+  slRdl:       { ischios:3, fessiers:3, adducteurs:2, moyenFessier:1, lombaires:1, obliques:1, avantBras:1, mollets:1 },
+  bStance:     { ischios:3, fessiers:3, adducteurs:2, moyenFessier:1, lombaires:1, avantBras:1 },
+  ringPush:    { pecs:3, triceps:2, deltAnt:2, dentele:1, abdos:1 },
+  ringDips:    { pecs:3, triceps:3, deltAnt:2, dentele:1, dorsaux:1, trapezes:1, biceps:1, abdos:1 },
+  pike:        { deltAnt:3, triceps:3, pecs:2, trapezes:2, deltLat:2, dentele:1, abdos:1 },
+  ohp:         { deltAnt:3, triceps:2, deltLat:2, trapezes:2, dentele:1, abdos:1, lombaires:1, fessiers:1 },
+  ringRow:     { dorsaux:3, trapezes:3, deltPost:2, biceps:2, avantBras:1, abdos:1, fessiers:1 },
+  pullup:      { dorsaux:3, biceps:3, avantBras:2, trapezes:1, deltPost:1, abdos:1 },
+  rollout:     { abdos:3, obliques:2, dorsaux:1, dentele:1, deltAnt:1, triceps:1, flechisseurs:1 },
+  hlr:         { abdos:3, flechisseurs:3, obliques:2, quadriceps:2, avantBras:1, dorsaux:1 },
+  abWheel:     { abdos:3, obliques:2, dorsaux:1, dentele:1, deltAnt:1, triceps:1, flechisseurs:1 }
 };
 const LEVELS = [[3,'Principal'],[2,'Secondaire'],[1,'Stabilisateur']];
 
@@ -450,24 +452,6 @@ function buildBodyMap(svg){
     el('text', { x:50, y:226, class:'vlabel' }, g).textContent = label;
   });
   return paths;
-}
-/* A session map adds up the five main exercises of that session (first
-   variant of each slot, warm-up left out): a muscle keeps at least its
-   highest level in any exercise and turns red once its total reaches 5. */
-function sessionLoad(s){
-  const used = [], sum = {}, top = {};
-  PATTERNS.slice(1).forEach(p => {
-    const o = p.opts.find(o => o.w.startsWith('Séance ' + s));
-    if (!o) return;
-    used.push(EX[o.ex].name);
-    for (const [m,v] of Object.entries(WORK[o.ex])){
-      sum[m] = (sum[m] || 0) + v;
-      top[m] = Math.max(top[m] || 0, v);
-    }
-  });
-  const lv = {};
-  for (const m in sum) lv[m] = Math.min(3, Math.max(top[m], sum[m] >= 5 ? 3 : sum[m] >= 3 ? 2 : 1));
-  return { lv, used };
 }
 
 /* ---------- Rendering ---------- */
@@ -570,19 +554,21 @@ function show(){
 }
 
 const muscleShapes = buildBodyMap($('bodymap'));
-let mapMode = 'ex';
+/* The map stays folded: it opens on a tap and folds again on every change
+   of exercise. */
 function updateMap(){
-  const o = PATTERNS[pat].opts[alt];
-  const { lv, used } = mapMode === 'ex' ? { lv: WORK[o.ex], used: null } : sessionLoad(mapMode);
+  const lv = WORK[PATTERNS[pat].opts[alt].ex];
+  $('muscles').open = false;
   for (const id in muscleShapes)
     muscleShapes[id].forEach(p => p.setAttribute('class', 'm' + (lv[id] ? ' l' + lv[id] : '')));
   $('mlist').innerHTML = LEVELS.map(([k,t]) => {
     const names = Object.keys(MUSCLES).filter(m => lv[m] === k).map(m => MUSCLES[m]);
     return names.length ? `<div class="lv"><i class="sw l${k}"></i><b>${t}</b><span>${names.join(', ')}</span></div>` : '';
-  }).join('') + (used ? `<p class="mnote">Séance ${mapMode}, hors échauffement : ${used.join(', ')}.</p>` : '');
-  [...$('seg').children].forEach(b => b.classList.toggle('on', b.dataset.m === mapMode));
+  }).join('');
 }
-[...$('seg').children].forEach(b => b.onclick = () => { mapMode = b.dataset.m; updateMap(); });
+$('muscles').addEventListener('toggle', e => {
+  if (e.target.open) e.target.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'nearest' });
+});
 const step = d => { const k = PATTERNS[pat].opts.length; if (k > 1){ alt = (alt + d + k) % k; show(); } };
 $('prev').onclick = () => step(-1);
 $('next').onclick = () => step(1);
