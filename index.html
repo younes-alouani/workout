@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f5f3ee">
+<meta name="theme-color" content="#f4f4f0">
 <title>Entraînement</title>
 <style>
 :root{
-  --bg:#f5f3ee; --card:#ffffff; --ink:#1c2220; --muted:#6b736f; --line:#e2ded5;
-  --accent:#2d6e5b; --accent-soft:#e2eee8;
+  --bg:#f4f4f0; --card:#ffffff; --ink:#17201c; --muted:#646e69; --line:#e3e1da;
+  --accent:#1a6e51; --accent-soft:#dcefe5; --scrim:rgba(16,22,19,.38);
   --fig:#1c2220; --fig-far:#b4bab7; --prop:#b95f2c; --prop-far:#e2b597;
   --body:#ece8e0; --m0:#d8d3c8; --m1:#f8c8dc; --m2:#ea6fa4; --m3:#d62f2f;
 }
 @media (prefers-color-scheme:dark){
   :root{
     --bg:#121514; --card:#1b1f1d; --ink:#eceeed; --muted:#99a19d; --line:#2b302e;
-    --accent:#6cc2a5; --accent-soft:#1d2e27;
+    --accent:#6cc2a5; --accent-soft:#1d3229; --scrim:rgba(0,0,0,.55);
     --fig:#eceeed; --fig-far:#545b58; --prop:#ec9a63; --prop-far:#7a5236;
     --body:#262b29; --m0:#3a403d; --m1:#74345a; --m2:#d0498a; --m3:#f04646;
   }
@@ -34,21 +34,21 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-ap
 .arrow.prev{left:10px} .arrow.next{right:10px}
 .arrow[hidden]{display:none}
 
-.info{padding:18px 4px 8px;flex:1;display:flex;flex-direction:column}
+.info{padding:18px 4px 16px;flex:1}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .tag{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:2px 8px}
 .dots{display:flex;gap:6px;flex-shrink:0}
 .dots i{width:7px;height:7px;border-radius:50%;background:var(--line)}
-.dots i.on{background:var(--ink)}
+.dots i.on{background:var(--accent)}
 h1{font-size:24px;line-height:1.2;margin:10px 0 4px;letter-spacing:-.01em}
 .dose{font-size:30px;font-weight:700;letter-spacing:-.01em}
 .dose small{font-size:15px;font-weight:500;color:var(--muted);margin-left:6px}
-.cue{color:var(--muted);margin:8px 0 16px}
+.cue{color:var(--muted);margin:8px 0 0}
 
 nav{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px;
   position:sticky;bottom:calc(8px + env(safe-area-inset-bottom))}
 nav button{font:inherit;font-size:13px;font-weight:600;border:0;border-radius:11px;padding:12px 0;background:transparent;color:var(--muted);cursor:pointer;white-space:nowrap}
-nav button.on{background:var(--ink);color:var(--bg)}
+nav button.on{background:var(--accent-soft);color:var(--accent);font-weight:700}
 @media (max-width:380px){ nav button{font-size:12px;letter-spacing:-.01em} }
 .limb{fill:none;stroke:var(--fig);stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
 .limb.far{stroke:var(--fig-far)}
@@ -66,16 +66,24 @@ nav button.on{background:var(--ink);color:var(--bg)}
 .floor{stroke:var(--line);stroke-width:3;stroke-linecap:round}
 
 /* Muscle map */
-.muscles{margin-top:auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:0 12px}
-.muscles summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;
-  padding:12px 0;font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.muscles summary::-webkit-details-marker{display:none}
-.muscles summary::after{content:'';width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;
-  transform:translateY(-2px) rotate(45deg);transition:transform .2s}
-.muscles[open] summary::after{transform:translateY(2px) rotate(-135deg)}
-.muscles[open]{padding-bottom:10px}
-.muscles{scroll-margin-bottom:90px}
-.bodymap{display:block;width:100%;max-height:270px;margin:8px auto 2px}
+.mbtn{position:absolute;top:10px;right:10px;display:flex;align-items:center;gap:6px;height:34px;padding:0 12px 0 9px;
+  border:1px solid var(--line);border-radius:17px;background:var(--card);color:var(--ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.mbtn svg{width:16px;height:16px;color:var(--m3)}
+.scrim{position:fixed;inset:0;background:var(--scrim);opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s;z-index:10}
+.sheet{position:fixed;left:50%;bottom:0;width:min(480px,100%);max-height:88vh;overflow:auto;z-index:11;
+  background:var(--card);border-radius:20px 20px 0 0;padding:8px 18px calc(18px + env(safe-area-inset-bottom));
+  box-shadow:0 -8px 30px rgba(0,0,0,.12);transform:translate(-50%,105%);visibility:hidden;
+  transition:transform .3s cubic-bezier(.2,.8,.2,1),visibility 0s .3s}
+.scrim.open{opacity:1;visibility:visible;transition:opacity .25s}
+.sheet.open{transform:translate(-50%,0);visibility:visible;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+@media (prefers-reduced-motion:reduce){ .scrim,.sheet,.scrim.open,.sheet.open{transition:none} }
+.grab{width:36px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 10px}
+.sheet-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.kicker{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.sheet h2{font-size:19px;line-height:1.25;margin:2px 0 0}
+.close{flex-shrink:0;width:36px;height:36px;border-radius:50%;border:0;background:var(--bg);color:var(--ink);display:grid;place-items:center;cursor:pointer;padding:0}
+.close svg{width:16px;height:16px}
+.bodymap{display:block;width:100%;max-height:320px;margin:10px auto 6px}
 .body{fill:var(--body);stroke:var(--body);stroke-width:.6}
 .m{fill:var(--m0);stroke:var(--card);stroke-width:.7;transition:fill .25s}
 .m.l1,.sw.l1{fill:var(--m1);background:var(--m1)}
@@ -92,6 +100,7 @@ nav button.on{background:var(--ink);color:var(--bg)}
 <div class="app">
   <div class="stage-wrap" id="stage">
     <button class="arrow prev" id="prev" aria-label="Exercice précédent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="mbtn" id="mbtn" aria-haspopup="dialog" aria-controls="sheet"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="4" r="2.6"/><path d="M8 8h8l-1 7h-1.4l-.6 7h-2l-.6-7H9z"/></svg>Muscles</button>
     <button class="arrow next" id="next" aria-label="Exercice suivant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
   </div>
 
@@ -101,14 +110,20 @@ nav button.on{background:var(--ink);color:var(--bg)}
     <div class="dose" id="dose"></div>
     <p class="cue" id="cue"></p>
 
-    <details class="muscles" id="muscles">
-      <summary>Muscles travaillés</summary>
-      <svg class="bodymap" id="bodymap" viewBox="0 0 220 230" role="img" aria-label="Carte des muscles, de face et de dos"></svg>
-      <div id="mlist"></div>
-    </details>
   </div>
 
   <nav id="nav"></nav>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="grab"></div>
+  <div class="sheet-head">
+    <div><div class="kicker">Muscles travaillés</div><h2 id="sheetTitle"></h2></div>
+    <button class="close" id="sheetClose" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <svg class="bodymap" id="bodymap" viewBox="0 0 220 230" role="img" aria-label="Carte des muscles, de face et de dos"></svg>
+  <div id="mlist"></div>
 </div>
 
 <script>
@@ -340,8 +355,8 @@ const EX = {
     ...rep(P(149,110.1,180,[[2,56],[44,8]],[[151,190],[128,160]]), P(153,94.1,180,[[2,56],[44,8]],[[155,174],[132,144]]), 500,1000,700,1500) },
   copenhagen: { name:'Planche latérale Copenhagen',
     cue:'Sur le côté, avant-bras au sol sous l\'épaule, jambe du dessus posée sur une chaise : genou sur la chaise pour la version facile, pied pour la version complète. Montez le bassin jusqu\'à aligner le corps, la jambe du dessous reste libre. Tenez en respirant.',
-    rigidLegs:true, box:[200,161,40,40], elbow:[[0,1],[0,1]], knee:[[0,-1],[0,-1]],
-    ...rep(P(135,170.5,-93.8,[[55,197],[58,197]],[[214,159],[214,159]]), P(134.3,163.3,-87,[[55,197],[58,197]],[[214,159],[214,159]]), 400,1200,1500,1200) }
+    rigidLegs:true, box:[200,161,40,40], elbow:[[0,1],[1,0]], knee:[[0,-1],[0,1]],
+    ...rep(P(135,170.5,-93.8,[[55,197],[85,109]],[[214,159],[198,188]]), P(134.3,163.3,-87,[[55,197],[85,108]],[[214,159],[198,185]]), 400,1200,1500,1200) }
 };
 
 /* Session order: the warm-up goes from joints to activation, and ends with
@@ -585,11 +600,11 @@ function show(){
 }
 
 const muscleShapes = buildBodyMap($('bodymap'));
-/* The map stays folded: it opens on a tap and folds again on every change
-   of exercise. */
+/* Muscles open in a bottom sheet from the animation card, so the nav bar
+   stays the only element pinned to the bottom of the screen. */
 function updateMap(){
   const lv = WORK[PATTERNS[pat].opts[alt].ex];
-  $('muscles').open = false;
+  $('sheetTitle').textContent = EX[PATTERNS[pat].opts[alt].ex].name;
   for (const id in muscleShapes)
     muscleShapes[id].forEach(p => p.setAttribute('class', 'm' + (lv[id] ? ' l' + lv[id] : '')));
   $('mlist').innerHTML = LEVELS.map(([k,t]) => {
@@ -597,13 +612,26 @@ function updateMap(){
     return names.length ? `<div class="lv"><i class="sw l${k}"></i><b>${t}</b><span>${names.join(', ')}</span></div>` : '';
   }).join('');
 }
-$('muscles').addEventListener('toggle', e => {
-  if (e.target.open) e.target.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'nearest' });
+const sheet = $('sheet'), scrim = $('scrim');
+const sheetOpen = () => sheet.classList.contains('open');
+function setSheet(open, focus = true){
+  sheet.classList.toggle('open', open);
+  scrim.classList.toggle('open', open);
+  sheet.setAttribute('aria-hidden', String(!open));
+  $('mbtn').setAttribute('aria-expanded', String(open));
+  if (focus) (open ? $('sheetClose') : $('mbtn')).focus({ preventScroll:true });
+}
+setSheet(false, false);
+$('mbtn').onclick = () => setSheet(true);
+$('sheetClose').onclick = scrim.onclick = () => setSheet(false);
+let y0 = null; // swipe down to close
+sheet.addEventListener('touchstart', e => y0 = sheet.scrollTop ? null : e.touches[0].clientY, { passive:true });
+sheet.addEventListener('touchend', e => {
+  if (y0 !== null && e.changedTouches[0].clientY - y0 > 60) setSheet(false);
+  y0 = null;
 });
-const step = d => { const k = PATTERNS[pat].opts.length; if (k > 1){ alt = (alt + d + k) % k; show(); } };
-$('prev').onclick = () => step(-1);
-$('next').onclick = () => step(1);
 addEventListener('keydown', e => {
+  if (sheetOpen()){ if (e.key === 'Escape') setSheet(false); return; }
   if (e.key === 'ArrowLeft') step(-1);
   if (e.key === 'ArrowRight') step(1);
   if (/^[1-7]$/.test(e.key)){ pat = +e.key - 1; alt = 0; show(); }
