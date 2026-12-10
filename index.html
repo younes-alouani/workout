@@ -373,6 +373,11 @@ const EX = {
     ...rep(P(150,133,180,[[150,24],[154,24]],[[10,78.5],[10,78.5]]),
            P(152.5,79.2,195,[[150,24],[154,24]],[[14,78],[14,78]]), 500,1100,400,1600) },
 
+  dbRow: { name:'Rowing un bras avec haltère',
+    cue:'Main libre posée sur une chaise, pieds décalés, dos plat et parallèle au sol. Tirez l\'haltère vers la hanche, coude près du corps, puis redescendez bras tendu sans tourner le buste. Option pour les jours sans anneaux.',
+    elbow:[[-0.5,-1],[0,1]], knee:[[1,0],[1,0]], props:{ db:[true,false] }, box:[190,161,34,40],
+    ...rep(P(128,122,100,[[181,166],[196,160]],[[142,200],[110,200]]), P(128,122,100,[[158,131],[196,160]],[[142,200],[110,200]]), 350,1000,400,1500) },
+
   /* Core */
   rollout: { name:'Rollout aux anneaux',
     cue:'Côtes basses, fessiers serrés, allez seulement aussi loin que le bas du dos reste neutre.',
@@ -423,7 +428,8 @@ const PATTERNS = [
                           { ex:'pistol',   w:'Séance B', sets:'3 × 5-10', unit:'par jambe' },
                           { ex:'split',    w:'Version plus facile', sets:'3 × 8-12', unit:'par jambe' } ] },
   { label:'Pull',  opts:[ { ex:'ringRow',  w:'Séance A', sets:'3 × 8-15' },
-                          { ex:'pullup',   w:'Séance B', sets:'3 × 5-10' } ] },
+                          { ex:'pullup',   w:'Séance B', sets:'3 × 5-10' },
+                          { ex:'dbRow',    w:'Sans anneaux', sets:'3 × 8-15', unit:'par bras' } ] },
   { label:'Hinge', opts:[ { ex:'ringCurl', w:'Séance A', sets:'3 × 6-12' },
                           { ex:'slRdl',    w:'Séance B', sets:'3 × 8-12', unit:'par jambe' },
                           { ex:'bStance',  w:'Apprentissage', sets:'3 × 8-12', unit:'par jambe' } ] },
@@ -510,6 +516,7 @@ const WORK = {
   pike:        { deltAnt:3, triceps:3, pecs:2, trapezes:2, deltLat:2, dentele:1, abdos:1 },
   ohp:         { deltAnt:3, triceps:2, deltLat:2, trapezes:2, dentele:1, abdos:1, lombaires:1, fessiers:1 },
   ringRow:     { dorsaux:3, trapezes:3, deltPost:2, biceps:2, avantBras:1, abdos:1, fessiers:1 },
+  dbRow:       { dorsaux:3, trapezes:3, deltPost:2, biceps:2, avantBras:2, obliques:1, abdos:1, lombaires:1 },
   pullup:      { dorsaux:3, biceps:3, avantBras:2, trapezes:1, deltPost:1, abdos:1 },
   rollout:     { abdos:3, obliques:2, dorsaux:1, dentele:1, deltAnt:1, triceps:1, flechisseurs:1 },
   hlr:         { abdos:3, flechisseurs:3, obliques:2, quadriceps:2, avantBras:1, dorsaux:1 },
