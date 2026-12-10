@@ -356,7 +356,7 @@ const EX = {
   copenhagen: { name:'Planche latérale Copenhagen',
     cue:'Sur le côté, avant-bras au sol sous l\'épaule, jambe du dessus posée sur une chaise : genou sur la chaise pour la version facile, pied pour la version complète. Montez le bassin jusqu\'à aligner le corps, la jambe du dessous reste libre. Tenez en respirant.',
     rigidLegs:true, box:[200,161,40,40], elbow:[[0,1],[1,0]], knee:[[0,-1],[0,1]],
-    ...rep(P(135,170.5,-93.8,[[55,197],[85,109]],[[214,159],[198,188]]), P(134.3,163.3,-87,[[55,197],[85,108]],[[214,159],[198,185]]), 400,1200,1500,1200) }
+    ...rep(P(140,190,-110,[[57,197],[92,114]],[[214,159],[200,197]]), P(134.3,163.3,-87,[[57,197],[85,108]],[[214,159],[198,185]]), 500,1200,1500,1300) }
 };
 
 /* Session order: the warm-up goes from joints to activation, and ends with
@@ -630,6 +630,9 @@ sheet.addEventListener('touchend', e => {
   if (y0 !== null && e.changedTouches[0].clientY - y0 > 60) setSheet(false);
   y0 = null;
 });
+const step = d => { const k = PATTERNS[pat].opts.length; if (k > 1){ alt = (alt + d + k) % k; show(); } };
+$('prev').onclick = () => step(-1);
+$('next').onclick = () => step(1);
 addEventListener('keydown', e => {
   if (sheetOpen()){ if (e.key === 'Escape') setSheet(false); return; }
   if (e.key === 'ArrowLeft') step(-1);
