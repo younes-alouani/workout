@@ -41,8 +41,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-ap
 .dots i{width:7px;height:7px;border-radius:50%;background:var(--line)}
 .dots i.on{background:var(--accent)}
 h1{font-size:24px;line-height:1.2;margin:10px 0 4px;letter-spacing:-.01em}
-.dose{font-size:30px;font-weight:700;letter-spacing:-.01em}
-.dose small{font-size:15px;font-weight:500;color:var(--muted);margin-left:6px}
+.dose{display:grid;grid-template-columns:auto 1fr;gap:8px;margin:12px 0 4px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:9px 14px 10px;min-width:84px}
+.stat b{display:block;font-size:26px;line-height:1.1;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.stat span{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-top:2px}
 .cue{color:var(--muted);margin:8px 0 0}
 
 nav{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px;
@@ -54,6 +56,7 @@ nav button.on{background:var(--accent-soft);color:var(--accent);font-weight:700}
 .limb.far{stroke:var(--fig-far)}
 .torso{stroke-width:10}
 .head{fill:var(--fig)}
+.trunk{fill:var(--fig);stroke:var(--fig);stroke-width:6;stroke-linejoin:round}
 .prop rect{fill:var(--prop)}
 .prop.far rect{fill:var(--prop-far)}
 .ring{fill:none;stroke:var(--prop);stroke-width:3}
@@ -68,7 +71,7 @@ nav button.on{background:var(--accent-soft);color:var(--accent);font-weight:700}
 /* Muscle map */
 .mbtn{position:absolute;top:10px;right:10px;display:flex;align-items:center;gap:6px;height:34px;padding:0 12px 0 9px;
   border:1px solid var(--line);border-radius:17px;background:var(--card);color:var(--ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
-.mbtn svg{width:16px;height:16px;color:var(--m3)}
+.mbtn svg{width:18px;height:18px;color:var(--m3)}
 .scrim{position:fixed;inset:0;background:var(--scrim);opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s;z-index:10}
 .sheet{position:fixed;left:50%;bottom:0;width:min(480px,100%);max-height:88vh;overflow:auto;z-index:11;
   background:var(--card);border-radius:20px 20px 0 0;padding:8px 18px calc(18px + env(safe-area-inset-bottom));
@@ -100,7 +103,7 @@ nav button.on{background:var(--accent-soft);color:var(--accent);font-weight:700}
 <div class="app">
   <div class="stage-wrap" id="stage">
     <button class="arrow prev" id="prev" aria-label="Exercice précédent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <button class="mbtn" id="mbtn" aria-haspopup="dialog" aria-controls="sheet"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="4" r="2.6"/><path d="M8 8h8l-1 7h-1.4l-.6 7h-2l-.6-7H9z"/></svg>Muscles</button>
+    <button class="mbtn" id="mbtn" aria-haspopup="dialog" aria-controls="sheet"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3.5C8 2.5 11 3 11.5 5V8C11.5 9 10.5 9.5 9.8 10.2V14C11.5 10.5 15.5 9.5 18 11.5C20 13 21 15 21 17V21H8C5 21 3.5 19 3.5 16.5L4 8C4 5.5 4.5 4 6 3.5Z"/></svg>Muscles</button>
     <button class="arrow next" id="next" aria-label="Exercice suivant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
   </div>
 
@@ -149,6 +152,7 @@ function ik(root, tgt, a, b, pref){
    so = offset of the shoulder joint along the trunk (shoulder blades moving
    while the arms stay straight), ep = elbow direction per frame. */
 function solve(ex, p){
+  if (ex.front) return p; // front-view exercises draw their own pose
   let hip = p.hip;
   if (ex.rigidLegs){ // straight body: keep the hip at leg length from the planted feet
     const f = p.feet[0], dx = hip[0]-f[0], dy = hip[1]-f[1], d = Math.hypot(dx,dy);
@@ -206,6 +210,45 @@ function cars(){ // one straight arm draws a slow full circle, the other hangs
     durs.push(120);
   }
   return { handsRel:true, linear:true, elbow:[[-1,0],[-1,0]], knee:[[1,0],[1,0]], frames, durs };
+}
+/* Copenhagen plank seen from the front: the body lies on its side across the
+   screen, so the trunk shows its width (shoulders and hips stacked). The
+   bottom elbow stays on the floor, the top foot on the chair, the bottom leg
+   hangs free, the top arm points at the ceiling; the pose is one angle, th,
+   between the body axis and the floor. */
+function copenFront(){
+  const E = [70,197], SB = [70,167], FT = [201,150];
+  const add = (p, v, k) => [p[0] + v[0]*k, p[1] + v[1]*k];
+  return {
+    frames:[{ th:25, fb:[197,193] }, { th:25, fb:[197,193] }, { th:0, fb:[196,186] }, { th:0, fb:[196,186] }],
+    durs:[500,1200,1500,1300],
+    front:{
+      build(svg){
+        const f = {};
+        el('line', { x1:12, y1:201, x2:288, y2:201, class:'floor' }, svg);
+        el('rect', { x:194, y:154, width:40, height:47, rx:3, class:'box' }, svg);
+        f.armTop = el('polyline', { class:'limb far' }, svg);
+        f.legBot = el('polyline', { class:'limb far' }, svg);
+        f.trunk = el('polygon', { class:'trunk' }, svg);
+        f.head = el('circle', { r:10, class:'head' }, svg);
+        f.legTop = el('polyline', { class:'limb' }, svg);
+        f.armBot = el('polyline', { class:'limb' }, svg);
+        return f;
+      },
+      draw(f, p){
+        const t = rad(p.th), a = [Math.cos(t), Math.sin(t)], up = [Math.sin(t), -Math.cos(t)];
+        const C = add(SB, up, 16), ST = add(SB, up, 32), M = add(C, a, 52);
+        const HT = add(M, up, 12), HB = add(M, up, -12), head = add(C, a, -24);
+        f.trunk.setAttribute('points', pts([SB, ST, HT, HB]));
+        f.head.setAttribute('cx', n(head[0])); f.head.setAttribute('cy', n(head[1]));
+        f.armBot.setAttribute('points', pts([SB, E, [E[0]-9, E[1]]])); // forearm points at the viewer
+        f.armTop.setAttribute('points', pts([ST, [ST[0]+1, ST[1]-27], [ST[0]+2, ST[1]-54]]));
+        const ft = [HT[0] + Math.sqrt(79.8**2 - (FT[1]-HT[1])**2), FT[1]]; // top leg stays straight, the foot slides on the chair
+        f.legTop.setAttribute('points', pts([HT, ...ik(HT, ft, L.th, L.shin, [0,-1])]));
+        f.legBot.setAttribute('points', pts([HB, ...ik(HB, p.fb, L.th, L.shin, [0,1])]));
+      }
+    }
+  };
 }
 function latRaise(){ // arms rise out to the side, 30 degrees in front of the body: seen from the side they shorten
   const N = 12, frames = [], durs = [];
@@ -355,8 +398,7 @@ const EX = {
     ...rep(P(149,110.1,180,[[2,56],[44,8]],[[151,190],[128,160]]), P(153,94.1,180,[[2,56],[44,8]],[[155,174],[132,144]]), 500,1000,700,1500) },
   copenhagen: { name:'Planche latérale Copenhagen',
     cue:'Sur le côté, avant-bras au sol sous l\'épaule, jambe du dessus posée sur une chaise : genou sur la chaise pour la version facile, pied pour la version complète. Montez le bassin jusqu\'à aligner le corps, la jambe du dessous reste libre. Tenez en respirant.',
-    rigidLegs:true, box:[200,161,40,40], elbow:[[0,1],[1,0]], knee:[[0,-1],[0,1]],
-    ...rep(P(140,190,-110,[[57,197],[92,114]],[[214,159],[200,197]]), P(134.3,163.3,-87,[[57,197],[85,108]],[[214,159],[198,185]]), 500,1200,1500,1300) }
+    ...copenFront() }
 };
 
 /* Session order: the warm-up goes from joints to activation, and ends with
@@ -515,6 +557,7 @@ function dumbbell(parent, far){
   return g;
 }
 function buildFigure(svg, ex){
+  if (ex.front) return ex.front.build(svg);
   const f = { legs:[], arms:[], db:[], straps:[], rings:[] };
   f.floor = el('line', { x1:12, y1:201, x2:288, y2:201, class:'floor', visibility: ex.noFloor ? 'hidden' : 'visible' }, svg);
   if (ex.box) el('rect', { x:ex.box[0], y:ex.box[1], width:ex.box[2], height:ex.box[3], rx:3, class:'box' }, svg);
@@ -542,6 +585,7 @@ function buildFigure(svg, ex){
 const n = v => v.toFixed(1);
 const pts = a => a.map(p => n(p[0]) + ',' + n(p[1])).join(' ');
 function draw(f, ex, s){
+  if (ex.front) return ex.front.draw(f, s);
   for (const i of [0,1]){
     f.legs[i].setAttribute('points', pts([s.hip, ...s.legs[i], ...(ex.toes && !i ? [ex.toes] : [])]));
     f.arms[i].setAttribute('points', pts([s.ar, ...s.arms[i]]));
@@ -591,7 +635,7 @@ function show(){
   render();
   $('tag').textContent = o.w;
   $('name').textContent = ex.name;
-  $('dose').innerHTML = o.sets + (o.unit ? `<small>${o.unit}</small>` : '');
+  $('dose').innerHTML = dose(o);
   $('cue').textContent = ex.cue;
   const many = p.opts.length > 1;
   $('prev').hidden = $('next').hidden = !many;
@@ -630,6 +674,17 @@ sheet.addEventListener('touchend', e => {
   if (y0 !== null && e.changedTouches[0].clientY - y0 > 60) setSheet(false);
   y0 = null;
 });
+/* '3 × 6-12' becomes two tiles: number of sets, then reps or seconds with
+   the unit as their label ('par jambe' completes the label, a noun replaces it). */
+function dose(o){
+  const m = o.sets.match(/^(\d+) × (.+)$/), sets = m ? m[1] : '1', work = m ? m[2] : o.sets;
+  const secs = / s$/.test(work), val = work.replace(/ s$/, '');
+  const base = secs ? 'Secondes' : 'Répétitions';
+  const u = o.unit || '';
+  const label = !u ? base : u.startsWith('par ') ? base + ' ' + u : u[0].toUpperCase() + u.slice(1);
+  return `<div class="stat"><b>${sets}</b><span>${sets === '1' ? 'Série' : 'Séries'}</span></div>` +
+         `<div class="stat"><b>${val}</b><span>${label}</span></div>`;
+}
 const step = d => { const k = PATTERNS[pat].opts.length; if (k > 1){ alt = (alt + d + k) % k; show(); } };
 $('prev').onclick = () => step(-1);
 $('next').onclick = () => step(1);
