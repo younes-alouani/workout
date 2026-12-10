@@ -34,7 +34,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-ap
 .arrow.prev{left:10px} .arrow.next{right:10px}
 .arrow[hidden]{display:none}
 
-.info{padding:18px 4px 8px;flex:1}
+.info{padding:18px 4px 8px;flex:1;display:flex;flex-direction:column}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .tag{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:2px 8px}
 .dots{display:flex;gap:6px;flex-shrink:0}
@@ -43,9 +43,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-ap
 h1{font-size:24px;line-height:1.2;margin:10px 0 4px;letter-spacing:-.01em}
 .dose{font-size:30px;font-weight:700;letter-spacing:-.01em}
 .dose small{font-size:15px;font-weight:500;color:var(--muted);margin-left:6px}
-.cue{color:var(--muted);margin:8px 0 0}
+.cue{color:var(--muted);margin:8px 0 16px}
 
-nav{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px;
+nav{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px;
   position:sticky;bottom:calc(8px + env(safe-area-inset-bottom))}
 nav button{font:inherit;font-size:13px;font-weight:600;border:0;border-radius:11px;padding:12px 0;background:transparent;color:var(--muted);cursor:pointer;white-space:nowrap}
 nav button.on{background:var(--ink);color:var(--bg)}
@@ -66,7 +66,7 @@ nav button.on{background:var(--ink);color:var(--bg)}
 .floor{stroke:var(--line);stroke-width:3;stroke-linecap:round}
 
 /* Muscle map */
-.muscles{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:0 12px}
+.muscles{margin-top:auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:0 12px}
 .muscles summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;
   padding:12px 0;font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .muscles summary::-webkit-details-marker{display:none}
@@ -151,9 +151,10 @@ function solve(ex, p){
   const head = [sh[0]+L.neck*td[0], sh[1]+L.neck*td[1]];
   const so = p.so || [0,0];
   const ar = [sh[0]+so[0], sh[1]+so[1]];
+  const k = p.ak ?? 1; // arm seen at an angle: shorter on screen (lateral raise)
   const arms = [0,1].map(i => {
     const h = p.hands[i];
-    return ik(ar, ex.handsRel ? [ar[0]+h[0], ar[1]+h[1]] : h, L.ua, L.fa, p.ep ? p.ep[i] : ex.elbow[i]);
+    return ik(ar, ex.handsRel ? [ar[0]+h[0], ar[1]+h[1]] : h, L.ua*k, L.fa*k, p.ep ? p.ep[i] : ex.elbow[i]);
   });
   const legs = [0,1].map(i => {
     if (ex.kneel && (!ex.kneelLegs || ex.kneelLegs[i])) return [ex.kneel, [ex.kneel[0]-L.shin, ex.kneel[1]+1]];
@@ -190,6 +191,17 @@ function cars(){ // one straight arm draws a slow full circle, the other hangs
     durs.push(120);
   }
   return { handsRel:true, linear:true, elbow:[[-1,0],[-1,0]], knee:[[1,0],[1,0]], frames, durs };
+}
+function latRaise(){ // arms rise out to the side, 30 degrees in front of the body: seen from the side they shorten
+  const N = 12, frames = [], durs = [];
+  const at = i => {
+    const r = rad(84 * ease(i / N)), h = [29*Math.sin(r), 58*Math.cos(r)];
+    return { ...P(150,120,180,[h,[h[0]+3,h[1]]],STAND), ak: Math.hypot(h[0],h[1]) / 58 };
+  };
+  for (let i = 0; i < N; i++){ frames.push(at(i)); durs.push(95); }
+  frames.push(at(N)); durs.push(450);
+  for (let i = N; i >= 0; i--){ frames.push(at(i)); durs.push(i ? 140 : 400); }
+  return { handsRel:true, linear:true, elbow:[[-1,0],[-1,0]], knee:[[1,0],[1,0]], props:{ db:[true,true] }, frames, durs };
 }
 
 const EX = {
@@ -316,7 +328,20 @@ const EX = {
     cue:'À genoux, bassin rentré, roulez devant vous sans creuser le bas du dos, puis revenez en contractant les abdos.',
     kneel:[110,197], lockArms:true, elbow:[[0,-1],[0,-1]], knee:[[0,1],[0,1]], props:{ wheel:true },
     ...rep(P(123.7,159.4,120,[[168.7,192],[168.7,192]],KNEES),
-           P(147.6,183.3,100,[[253,192],[253,192]],KNEES), 400,1700,350,1500) }
+           P(147.6,183.3,100,[[253,192],[253,192]],KNEES), 400,1700,350,1500) },
+
+  /* Extra */
+  latRaise: { name:'Élévations latérales avec haltères',
+    cue:'Debout, coudes très légèrement fléchis. Montez les haltères sur les côtés, un peu en avant du corps, jusqu\'à hauteur d\'épaules, puis redescendez en 2 à 3 secondes. Épaules basses, sans élan. À faire pendant les repos du Push.',
+    ...latRaise() },
+  calfRaise: { name:'Mollet sur une jambe avec haltère',
+    cue:'Avant du pied sur une marche, talon dans le vide, haltère du côté de la jambe qui travaille, l\'autre main au mur. Descendez le talon le plus bas possible, tenez une seconde, puis montez le plus haut possible sur la pointe, genou tendu. À faire pendant les repos du Push.',
+    handsRel:true, wall:200, box:[156,186,44,15], toes:[166,186], elbow:[[-1,0],[0,1]], knee:[[1,0],[1,0]], props:{ db:[true,false] },
+    ...rep(P(149,110.1,180,[[2,56],[44,8]],[[151,190],[128,160]]), P(153,94.1,180,[[2,56],[44,8]],[[155,174],[132,144]]), 500,1000,700,1500) },
+  copenhagen: { name:'Planche latérale Copenhagen',
+    cue:'Sur le côté, avant-bras au sol sous l\'épaule, jambe du dessus posée sur une chaise : genou sur la chaise pour la version facile, pied pour la version complète. Montez le bassin jusqu\'à aligner le corps, la jambe du dessous reste libre. Tenez en respirant.',
+    rigidLegs:true, box:[200,161,40,40], elbow:[[0,1],[0,1]], knee:[[0,-1],[0,-1]],
+    ...rep(P(135,170.5,-93.8,[[55,197],[58,197]],[[214,159],[214,159]]), P(134.3,163.3,-87,[[55,197],[58,197]],[[214,159],[214,159]]), 400,1200,1500,1200) }
 };
 
 /* Session order: the warm-up goes from joints to activation, and ends with
@@ -350,7 +375,10 @@ const PATTERNS = [
                           { ex:'ohp',      w:'Séance B, une fois sur deux', sets:'3 × 8-12' } ] },
   { label:'Core',  opts:[ { ex:'rollout',  w:'Séance A', sets:'3 × 6-12' },
                           { ex:'hlr',      w:'Séance B', sets:'3 × 6-12' },
-                          { ex:'abWheel',  w:'Option roulette', sets:'3 × 6-12' } ] }
+                          { ex:'abWheel',  w:'Option roulette', sets:'3 × 6-12' } ] },
+  { label:'Extra', opts:[ { ex:'latRaise',   w:'Séance A', sets:'2 × 12-20' },
+                          { ex:'calfRaise',  w:'Séance B', sets:'2 × 10-20', unit:'par jambe' },
+                          { ex:'copenhagen', w:'Option', sets:'2 × 15-30 s', unit:'par côté' } ] }
 ];
 
 /* ---------- Muscle map (front and back, plain SVG) ----------
@@ -427,7 +455,10 @@ const WORK = {
   pullup:      { dorsaux:3, biceps:3, avantBras:2, trapezes:1, deltPost:1, abdos:1 },
   rollout:     { abdos:3, obliques:2, dorsaux:1, dentele:1, deltAnt:1, triceps:1, flechisseurs:1 },
   hlr:         { abdos:3, flechisseurs:3, obliques:2, quadriceps:2, avantBras:1, dorsaux:1 },
-  abWheel:     { abdos:3, obliques:2, dorsaux:1, dentele:1, deltAnt:1, triceps:1, flechisseurs:1 }
+  abWheel:     { abdos:3, obliques:2, dorsaux:1, dentele:1, deltAnt:1, triceps:1, flechisseurs:1 },
+  latRaise:    { deltLat:3, trapezes:2, deltAnt:1, dentele:1, avantBras:1, abdos:1 },
+  calfRaise:   { mollets:3, moyenFessier:1, avantBras:1, abdos:1 },
+  copenhagen:  { adducteurs:3, obliques:3, abdos:2, moyenFessier:2, deltLat:1, dentele:1 }
 };
 const LEVELS = [[3,'Principal'],[2,'Secondaire'],[1,'Stabilisateur']];
 
@@ -497,7 +528,7 @@ const n = v => v.toFixed(1);
 const pts = a => a.map(p => n(p[0]) + ',' + n(p[1])).join(' ');
 function draw(f, ex, s){
   for (const i of [0,1]){
-    f.legs[i].setAttribute('points', pts([s.hip, ...s.legs[i]]));
+    f.legs[i].setAttribute('points', pts([s.hip, ...s.legs[i], ...(ex.toes && !i ? [ex.toes] : [])]));
     f.arms[i].setAttribute('points', pts([s.ar, ...s.arms[i]]));
     const h = s.arms[i][1];
     if (f.db[i]) f.db[i].setAttribute('transform', `translate(${n(h[0])},${n(h[1]+2)})`);
@@ -575,7 +606,7 @@ $('next').onclick = () => step(1);
 addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') step(-1);
   if (e.key === 'ArrowRight') step(1);
-  if (/^[1-6]$/.test(e.key)){ pat = +e.key - 1; alt = 0; show(); }
+  if (/^[1-7]$/.test(e.key)){ pat = +e.key - 1; alt = 0; show(); }
 });
 let x0 = null;
 stage.addEventListener('touchstart', e => x0 = e.touches[0].clientX, { passive:true });
